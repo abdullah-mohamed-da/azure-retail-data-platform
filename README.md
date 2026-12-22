@@ -7,9 +7,9 @@
 ![PySpark](https://img.shields.io/badge/PySpark-E25A1C?style=for-the-badge&logo=apachespark&logoColor=white)
 ![Power BI](https://img.shields.io/badge/Power_BI-F2C811?style=for-the-badge&logo=powerbi&logoColor=black)
 ![Status](https://img.shields.io/badge/Gold_layer-published_and_verified-2EA44F?style=for-the-badge)
-[![CI](https://github.com/shahdm-amr/cloud-retail-data-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shahdm-amr/cloud-retail-data-platform/actions/workflows/ci.yml)
+[![CI](https://github.com/abdullah-mohamed-da/azure-retail-data-platform/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/abdullah-mohamed-da/azure-retail-data-platform/actions/workflows/ci.yml)
 
-**[Overview](#overview) · [Architecture](#architecture) · [Layers](#layers) · [Dataset](#dataset) · [Star schema](#star-schema) · [Design choices](#design-choices) · [Run evidence](#run-evidence) · [How to run](#how-to-run)**
+**[Overview](#overview) · [My part](#my-part-the-gold-layer) · [Architecture](#architecture) · [Layers](#layers) · [Dataset](#dataset) · [Star schema](#star-schema) · [Design choices](#design-choices) · [Run evidence](#run-evidence) · [How to run](#how-to-run)**
 
 **Start here: [Run evidence](#run-evidence) · [Power BI dashboard](powerbi/README.md) · [Business insights](docs/insights.md) · [Data contract](docs/data/data_contract.md) · [Cost report](docs/cost_report.md) · [Design decisions](docs/adr/README.md)**
 
@@ -23,6 +23,23 @@
 End-to-end data engineering project on Microsoft Azure. The Olist Brazilian e-commerce dataset lands as raw CSV files in an ADLS Gen2 data lake, is profiled and transformed into a governed Silver layer with PySpark on Azure Synapse Analytics, and is published as a Gold star schema in `03-curated`. Power BI reads the Gold layer through Azure Synapse serverless SQL.
 
 Team project (DEPI), 6 members. Bronze, Silver and Gold are built and validated, and the Power BI dashboard is reconciled against Gold with SQL checks.
+
+## My part: the Gold layer
+
+I was Member 5 on a team of six. One deliverable: the layer reporting reads from, and the evidence that it matches the source. The Silver layer was built by the processing team; my work starts from their conformed tables and ends at a published star schema.
+
+- **Star schema.** `fact_sales` at the grain of a single order item, with `dim_customer`, `dim_product`, `dim_date` and `dim_store`. Surrogate keys are a deterministic `xxhash64` of the natural key, so re-running the same batch reproduces the same keys instead of creating duplicates.
+- **Silver to Gold in PySpark** on the Synapse Spark pool, writing the five Gold tables as Parquet into `03-curated`, behind a run target that only lets the production batch reach that path.
+- **Unknown member at key `-1`** on every dimension, with any unmatched fact key mapped to it. A fact row can never be dropped, and sales totals still equal the source. Zero fact rows point at it in the production batch.
+- **Customer dimension keyed on `customer_unique_id`**, the id of the real person across orders, not the per-order `customer_id` that would repeat one person across rows.
+- **Cancelled orders excluded** from the fact, so revenue means completed sales. Only `canceled` is excluded; a delivered-only view is a report filter, not a build rule.
+- **Revenue measured on item price**, with freight kept as its own column, because Olist has no discount field to net against.
+- **Reconciliation suite: 21 checks** that run after the build and fail the notebook if any of them fails, so a Gold layer that disagrees with Silver cannot be handed on.
+- **Documentation**: the dimensional model document and the architecture decision records, so every choice above has a recorded reason.
+
+The numbers, all from the run records in this repository: `fact_sales` holds 112,108 rows with zero orphan dimension keys, revenue reconciles at R$ 13,496,408.43 and freight at R$ 2,241,259.09, all 21 reconciliation checks pass, and 451,535 rows were read from source with none rejected.
+
+**What is not mine:** the Bronze and Silver builds were the processing team's. Streaming ingestion, SCD Type 2 and the Delta Lake demo are notebooks on isolated paths and are not part of the published Gold layer: production Gold is Parquet, and the dimensions are Type 1.
 
 <a id="architecture"></a>
 <img src="assets/h_architecture.svg" alt="Architecture" width="100%"/>
